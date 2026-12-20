@@ -14,7 +14,9 @@
 
 `stt_language` (config, `--stt-language`) is an ISO 639-1 code such as "es"
 sent as the transcription `language` (Gemini: named in its prompt); empty
-means the service detects it.
+means the service detects it. Several codes joined with "+" ("tr+en") mean the
+speaker mixes them in one sentence: no single `language` is sent, a prompt
+asks the service to keep each word in the language it was spoken.
 """
 
 from __future__ import annotations
@@ -60,23 +62,59 @@ LANGUAGES = {
 _CODE = re.compile(r"^[a-z]{2,3}$")
 
 
-def normalize_language(code: str | None) -> str:
-    """ "es", "ES", "pt-BR", "pt_BR" -> "es", "es", "pt", "pt". "" or "auto" -> "".
-
-    Whisper takes the bare ISO 639-1 code; the region only matters to the
-    planner, which reads the same language either way."""
-    raw = (code or "").strip().lower().replace("_", "-")
-    if raw in {"", "auto", "detect"}:
-        return ""
+def _one_language(part: str) -> str:
+    """One code: "TR" -> "tr", "pt_BR" -> "pt". Raises on anything else."""
+    raw = part.strip().lower().replace("_", "-")
     base = raw.split("-", 1)[0]
     if not _CODE.match(base):
-        raise ValueError(f"unknown language {code!r}: use an ISO 639-1 code such as es, fr or pt-BR, or auto")
+        raise ValueError(f"unknown language {part.strip()!r}: use an ISO 639-1 code such as es, fr or pt-BR, or auto")
     return base
 
 
+def normalize_language(code: str | None) -> str:
+    """ "es", "ES", "pt-BR", "pt_BR" -> "es", "es", "pt", "pt". "" or "auto" -> "".
+    Mixed speech: "tr+en", "TR, en", "tr_TR+en-US" -> "tr+en" (order kept, no repeats).
+
+    Whisper takes the bare ISO 639-1 code; the region only matters to the
+    planner, which reads the same language either way."""
+    raw = (code or "").strip().lower()
+    if raw in {"", "auto", "detect"}:
+        return ""
+    parts = re.split(r"[+,]", raw)
+
+    return "+".join(dict.fromkeys(_one_language(p) for p in parts))
+
+
+def languages(code: str | None) -> list[str]:
+    """ "tr+en" -> ["tr", "en"]; "" -> []."""
+    normalized = normalize_language(code)
+    return normalized.split("+") if normalized else []
+
+
 def language_name(code: str | None) -> str:
-    base = normalize_language(code)
-    return LANGUAGES.get(base, base)
+    """ "tr" -> "Turkish"; "tr+en" -> "Turkish and English"."""
+    names = [LANGUAGES.get(c, c) for c in languages(code)]
+
+    return " and ".join(names)
+
+
+def mixed_prompt(code: str | None) -> str:
+    """The prompt for speech that mixes languages, "" for one language or auto.
+
+    Services that take one `language` would force every word into it, so
+    mixed speech sends none and says this instead. An example sentence in the
+    same mix helps Whisper-style models most: they read the prompt as the
+    text that came before."""
+    codes = languages(code)
+    if len(codes) < 2:
+        return ""
+    text = (
+        f"The speaker mixes {language_name(code)} in the same sentence. "
+        "Write each word in the language it was spoken; do not translate."
+    )
+    if set(codes) >= {"tr", "en"}:
+        text += " Example: Şu dosyayı aç, sonra Slack'te meeting notes'u paylaş."
+    return text
 
 
 VENDOR_LABELS = {"openai": "OpenAI", "groq": "Groq", "deepseek": "DeepSeek", "gemini": "Gemini"}
@@ -133,8 +171,12 @@ class OpenAITranscription:
 
     def form(self) -> dict[str, str]:
         data = {"model": self.model, "response_format": "json"}
-        if self.language:
-            data["language"] = self.language
+        codes = languages(self.language)
+
+        if len(codes) == 1:
+            data["language"] = codes[0]
+        elif codes:
+            data["prompt"] = mixed_prompt(self.language)
         return data
 
     @property
@@ -175,6 +217,10 @@ class GeminiTranscription:
     def prompt(self) -> str:
         if not self.language:
             return self._PROMPT
+
+        if mixed := mixed_prompt(self.language):
+            return mixed + " " + self._PROMPT
+
         return f"The speaker uses {language_name(self.language)}. " + self._PROMPT
 
     @property

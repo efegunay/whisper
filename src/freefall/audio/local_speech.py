@@ -361,9 +361,27 @@ class Model:
             wave = np.interp(at, np.arange(len(wave)), wave).astype(np.float32)
         if len(wave) < RATE // 10:
             return ""
-        # The loaded model is shared. Override its default only for this utterance.
-        options = {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
-        return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
+        options = self.utterance_options(language_hint)
+        try:
+            return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
+        except Exception as e:  # onnx-asr's LanguageNotSupportedError: a code Whisper has no token for
+            if "language" not in options or type(e).__name__ != "LanguageNotSupportedError":
+                raise
+            return str(self.asr.recognize(wave, sample_rate=RATE)).strip()
+
+    def utterance_options(self, language_hint: str) -> dict[str, str]:
+        """The loaded model is shared: override its default only for this utterance.
+
+        `language_hint` is the stt_language setting ("tr", or "tr+en" for mixed
+        speech: its first code). Whisper is told it, so short clips are not
+        guessed as another language and translated; mixed Turkish-English keeps
+        English words as spoken under "tr". Canary takes it only when it knows
+        it. Parakeet has no language input and always detects."""
+        m = MODELS[self.spec]
+        first = language_hint.split("+", 1)[0]
+        if m.kind == "whisper":
+            return {"language": first} if first else {}
+        return {"language": first} if first in m.languages else self.options
 
 
 _model: Model | None = None

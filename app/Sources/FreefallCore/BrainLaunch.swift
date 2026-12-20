@@ -373,10 +373,14 @@ public enum BrainLaunch {
         public static let localURL = "http://127.0.0.1:8178/v1"
 
         /// Shown in Settings > Voice; English names, codes as Whisper takes them.
+        /// "tr+en": the speaker mixes both in one sentence (the brain's
+        /// audio/stt.py sends no single language, a prompt instead; on-device
+        /// Whisper and Apple's recognizer get the first code).
         public static let languages: [(code: String, name: String)] = [
             ("", "Detect automatically"), ("en", "English"), ("es", "Spanish"), ("fr", "French"),
             ("de", "German"), ("pt", "Portuguese (Brazil)"), ("ar", "Arabic"), ("hi", "Hindi"),
             ("zh", "Chinese"), ("ja", "Japanese"), ("ko", "Korean"), ("ru", "Russian"),
+            ("tr", "Turkish"), ("tr+en", "Turkish + English (mixed)"),
         ]
 
         /// Extra `serve` arguments. Only known codes pass, so a stored value

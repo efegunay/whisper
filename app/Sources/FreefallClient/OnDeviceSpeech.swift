@@ -49,9 +49,11 @@ public enum SpeechFallback {
     }
 
     /// The language to recognize: the one set in Settings > Voice, else the
-    /// Mac's own.
+    /// Mac's own. A mixed setting ("tr+en") recognizes its first language:
+    /// Apple's recognizer takes one locale.
     public static func locale(voiceLanguage: String) -> Locale {
-        voiceLanguage.isEmpty ? Locale.current : Locale(identifier: voiceLanguage)
+        let first = voiceLanguage.split(separator: "+").first.map(String.init) ?? ""
+        return first.isEmpty ? Locale.current : Locale(identifier: first)
     }
 }
 
