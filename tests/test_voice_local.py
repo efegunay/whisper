@@ -197,6 +197,37 @@ def test_language_codes_normalize_and_reject_junk():
         main(["doctor", "--stt-language", "--bad--"])
 
 
+@pytest.mark.parametrize(
+    "raw, want",
+    [
+        ("tr", "tr"),
+        ("tr+en", "tr+en"),
+        ("TR, en", "tr+en"),
+        ("tr_TR+en-US", "tr+en"),
+        ("tr+tr", "tr"),
+        ("en+tr", "en+tr"),  # order kept: the first one goes to on-device Whisper
+        (" tr , en , de ", "tr+en+de"),
+        ("auto", ""),
+        ("", ""),
+    ],
+)
+def test_mixed_language_codes_normalize(raw, want):
+    assert normalize_language(raw) == want
+
+
+@pytest.mark.parametrize("bad", ["tr+x1", "tr+", "+en", "tr++en", "tr+auto", "tr en"])
+def test_mixed_language_codes_reject_junk(bad):
+    with pytest.raises(ValueError):
+        normalize_language(bad)
+
+
+def test_mixed_language_name():
+    assert language_name("tr") == "Turkish"
+    assert language_name("tr+en") == "Turkish and English"
+    assert language_name("TR, en") == "Turkish and English"
+    assert language_name("tr+en+de") == "Turkish and English and German"
+
+
 def test_planner_prompt_names_the_language_and_keeps_commands_english():
     plain = system_prompt()
     assert "any language" in plain and "Language: the user speaks" not in plain
