@@ -53,7 +53,37 @@ def test_preloaded_model_does_not_keep_another_requests_language(runtime):
     assert [call.kwargs["language"] for call in calls] == ["fr", "es", "en", "fr"]
 
 
-@pytest.mark.parametrize("spec", ["parakeet:v3", "whisper:small", "whisper:turbo"])
-def test_auto_detecting_models_keep_their_own_language_detection(runtime, spec):
-    recognize(spec, "fr")
+def test_parakeet_keeps_its_own_language_detection(runtime):
+    recognize("parakeet:v3", "fr")
     assert "language" not in runtime.load_model.return_value.recognize.call_args.kwargs
+
+
+@pytest.mark.parametrize("spec", ["whisper:small", "whisper:turbo"])
+@pytest.mark.parametrize("code,expected", [("tr", "tr"), ("tr+en", "tr"), ("en, tr", "en"), ("pt-BR", "pt")])
+def test_whisper_is_told_the_language_and_the_first_of_a_mix(runtime, spec, code, expected):
+    recognize(spec, code)
+    assert runtime.load_model.return_value.recognize.call_args.kwargs["language"] == expected
+
+
+@pytest.mark.parametrize("spec", ["whisper:small", "whisper:turbo"])
+def test_whisper_detects_when_no_language_is_set(runtime, spec):
+    recognize(spec, "auto")
+    assert "language" not in runtime.load_model.return_value.recognize.call_args.kwargs
+
+
+def test_whisper_falls_back_to_detection_for_a_code_it_does_not_know(runtime):
+    class LanguageNotSupportedError(Exception):
+        pass
+
+    def recognize_once(wave, sample_rate, **kw):
+        if "language" in kw:
+            raise LanguageNotSupportedError(kw["language"])
+        return "detected"
+
+    runtime.load_model.return_value.recognize.side_effect = recognize_once
+    assert recognize("whisper:turbo", "xx") == "detected"
+
+
+def test_mixed_setting_for_canary_uses_the_first_code_it_knows(runtime):
+    recognize(CANARY, "fr+en")
+    assert runtime.load_model.return_value.recognize.call_args.kwargs["language"] == "fr"

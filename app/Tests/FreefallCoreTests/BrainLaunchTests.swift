@@ -176,6 +176,9 @@ import Testing
         // A stored value that is not a known code never reaches the command line.
         #expect(BrainLaunch.Voice(language: "--provider").serveArguments == [])
         #expect(BrainLaunch.Voice(language: "xx").serveArguments == [])
+        #expect(BrainLaunch.Voice(language: "tr").serveArguments == ["--stt-language", "tr"])
+        #expect(BrainLaunch.Voice(language: "tr+en").serveArguments == ["--stt-language", "tr+en"])
+        #expect(BrainLaunch.Voice(language: "tr+--provider").serveArguments == [])
         #expect(BrainLaunch.Voice.localURL.hasPrefix("http://127.0.0.1:"))
         let codes = BrainLaunch.Voice.languages.map(\.code)
         for c in ["es", "fr", "de", "pt", "ar", "hi", "zh", "ja", "ko", "ru"] { #expect(codes.contains(c)) }

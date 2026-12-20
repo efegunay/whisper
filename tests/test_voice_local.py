@@ -236,6 +236,13 @@ def test_planner_prompt_names_the_language_and_keeps_commands_english():
     assert system_prompt(language="ja").count("Japanese") >= 2
 
 
+def test_planner_prompt_for_mixed_speech_names_both_and_answers_in_the_first():
+    mixed = system_prompt(language="tr+en")
+    assert "the user mixes Turkish and English, often in one sentence" in mixed
+    assert "label text is in Turkish." in mixed and "Command words stay in English" in mixed
+    assert "the user speaks" not in mixed
+
+
 # ------------------------------------------------------- loopback guarantee
 def test_local_stt_url_must_be_loopback():
     assert loopback_url("http://127.0.0.1:8178/v1/") == "http://127.0.0.1:8178/v1"
@@ -445,6 +452,44 @@ def test_gemini_transcription_names_the_language_in_its_prompt():
     es = make_stt("gemini:gemini-3.5-flash-lite", Config(stt_language="es"))
     assert isinstance(es, GeminiTranscription) and es.prompt.startswith("The speaker uses Spanish.")
     assert make_stt("gemini:x", Config()).prompt == GeminiTranscription._PROMPT
+
+
+# ------------------------------------------------------------ mixed speech
+def test_mixed_prompt_only_for_several_languages():
+    from freefall.audio.stt import mixed_prompt
+
+    assert mixed_prompt("") == "" and mixed_prompt("tr") == ""
+    tr_en = mixed_prompt("tr+en")
+    assert tr_en.startswith("The speaker mixes Turkish and English in the same sentence.")
+    assert "do not translate" in tr_en and "Example:" in tr_en
+    assert "Example:" not in mixed_prompt("es+en")  # the sample sentence is Turkish-English
+
+
+def test_openai_form_one_language_sends_language_and_no_prompt():
+    form = OpenAITranscription("gpt-4o-mini-transcribe", "k", "https://x", language="tr").form()
+    assert form["language"] == "tr" and "prompt" not in form
+
+
+def test_openai_form_mixed_languages_sends_a_prompt_and_no_language():
+    from freefall.audio.stt import mixed_prompt
+
+    form = OpenAITranscription("gpt-4o-mini-transcribe", "k", "https://x", language="tr+en").form()
+    assert "language" not in form
+    assert form["prompt"] == mixed_prompt("tr+en")
+
+
+def test_openai_form_auto_sends_neither():
+    form = OpenAITranscription("gpt-4o-mini-transcribe", "k", "https://x").form()
+    assert "language" not in form and "prompt" not in form
+
+
+def test_gemini_prompt_for_mixed_speech_says_not_to_translate():
+    from freefall.audio.stt import GeminiTranscription, mixed_prompt
+
+    g = make_stt("gemini:x", Config(stt_language="tr+en"))
+    assert isinstance(g, GeminiTranscription)
+    assert g.prompt == mixed_prompt("tr+en") + " " + GeminiTranscription._PROMPT
+    assert "The speaker uses" not in g.prompt
 
 
 # ------------------------------------------------------------------ doctor

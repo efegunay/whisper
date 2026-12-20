@@ -285,7 +285,11 @@ stt_language = "fr"
 
 Restart the brain for the change to take effect (quit and reopen the app if it starts the brain for you). For a brain you start yourself, you can also set `FREEFALL_STT_LANGUAGE=fr`. The code goes to speech-to-text (OpenAI, Groq, a compatible server, whisper-local or Gemini) and tells the planner how to read you; Live mode detects the language itself. Leave it unset or empty to keep automatic language detection.
 
-The on-device Canary model uses this setting for English (`en`), French (`fr`), German (`de`) and Spanish (`es`). With `auto` or another language, Canary keeps its usual language preference. On-device Parakeet and Whisper still detect the language themselves.
+**Mixing two languages in one sentence** (for example Turkish and English: "Şu dosyayı aç, sonra Slack'te meeting notes'u paylaş"): join the codes with `+`, such as `stt_language = "tr+en"`, or pick Turkish + English in Settings > Voice. A hosted speech-to-text then gets no single language, which would force every word into it, but a prompt that asks it to keep each word in the language it was spoken; the planner is told you mix both. On-device Whisper and Apple's on-device fallback get the first code (`tr`).
+
+The on-device Canary model uses this setting for English (`en`), French (`fr`), German (`de`) and Spanish (`es`). With `auto` or another language, Canary keeps its usual language preference. On-device Whisper is told the language you set (the first one of a mix); with `auto` it detects it. Parakeet always detects the language itself, and does not know Turkish: for Turkish on this Mac pick `whisper:turbo` (or `whisper:small`).
+
+To see which speech model hears you best, record a few requests the way you speak them (`01.wav` or `01.m4a`, with what you said in `01.txt`) and run `scripts/stt_compare.py <folder> whisper:turbo openai:gpt-4o-mini-transcribe --show`: it prints each model's word error rate on your own voice.
 
 **Permissions.** Onboarding walks you through each one and opens the right System Settings page.
 
